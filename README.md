@@ -81,7 +81,7 @@ NeMo Guardrails uses its own model settings in [guardrails/config.yml](guardrail
 python -m uvicorn app.main:app --reload
 ```
 
-Open the [chat interface](http://127.0.0.1:8000/) to start a session. Ask a packing question first, then ask about an airline policy to check the search results and citations.
+Open the [chat interface](http://127.0.0.1:8000/) to start a session. The chat displays sources and citations for research answers.
 
 ## How it works
 
