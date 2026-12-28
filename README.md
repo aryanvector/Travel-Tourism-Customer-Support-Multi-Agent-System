@@ -151,6 +151,8 @@ pip install -r requirements.txt
 
 Alternatively, create a virtual environment with `python -m venv .venv`, activate it for your operating system and install the same requirements.
 
+On Windows, run `.\.venv\Scripts\Activate.ps1` in PowerShell to activate the environment.
+
 ### 3. Configure environment variables
 
 Create a `.env` file in the project root using your own credentials:
