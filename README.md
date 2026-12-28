@@ -85,6 +85,8 @@ Open the [chat interface](http://127.0.0.1:8000/) to start a session. The chat d
 
 ## How it works
 
+![Multi-agent architecture](docs/Ateve%20Multi-Agent%20Travel%20Support%20Architecture.png)
+
 FastAPI checks each question with NeMo Guardrails and retrieves up to four relevant exchanges from the current session in Pinecone. The LangGraph supervisor uses that context to choose one route.
 
 ```mermaid
@@ -152,6 +154,10 @@ A `401` response means the session is missing or expired. Reopen the chat page t
 - **Storage.** Pinecone stores conversation text and embeddings in a namespace for each session. Avoid entering personal travel documents, payment details, or real booking references.
 - **Restarts.** The server keeps active sessions, pending approvals, and graph checkpoints in memory. Restarting it ends those sessions. Previously saved exchanges remain in Pinecone.
 - **Public deployment.** The app is designed for local demonstration. A public service needs authentication, durable session storage, data retention controls, rate limits, and monitoring.
+
+### Proposed AWS deployment
+
+![AWS deployment architecture](docs/Travel%20Support%20Agent%20AWS%20CI_CD%20Architecture.png)
 
 ## Code and documentation
 
