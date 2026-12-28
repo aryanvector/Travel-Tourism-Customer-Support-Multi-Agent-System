@@ -1,90 +1,54 @@
-# Travel & Tourism Customer Support Multi-Agent System
+# Travel Support Agent architecture
 
-## 1. Project Overview
+The [FastAPI application](../app/main.py) manages browser sessions. A [LangGraph supervisor](../app/agents.py) selects one route for each question. Requests to change a reservation or issue a refund pause for a decision in the chat. **Approval is a simulation.** The application has no connection to a booking or payment system.
 
-We are building an AI-powered customer support application for the travel and tourism industry using LangGraph, FastAPI, Ateve Web Search, NVIDIA NeMo Guardrails and Pinecone.
+[Component reference](components.md) · [Architecture diagram](Ateve%20Multi-Agent%20Travel%20Support%20Architecture.png) · [Setup and API reference](../README.md#quick-start)
 
-The system helps travellers access current travel information, receive personalized assistance, resolve booking-related queries and request sensitive operations through human approval.
+## Request handling
 
-## 2. Problem Statement
+The browser sends the question and its session cookie to `POST /api/chat`. NeMo Guardrails checks the question before the app retrieves up to four relevant exchanges from the session's Pinecone namespace. The supervisor receives the question and those exchanges.
 
-- Traditional chatbots may provide outdated travel information.
-- LLMs alone cannot reliably access current visa rules, flight disruptions or travel advisories.
-- Customer support teams spend time answering repetitive questions.
-- Chatbots may forget previous conversations.
-- Sensitive operations such as cancellations and refunds require human oversight.
-- Sending entire web pages to an LLM can increase token consumption.
-
-## 3. Key Features
-
-| Feature | Purpose |
-|---|---|
-| Multi-agent system | Route requests to specialized agents |
-| Ateve Web Search | Retrieve current travel information |
-| Pinecone memory | Retrieve relevant conversation history |
-| NeMo Guardrails | Validate inputs and generated outputs |
-| Human-in-the-Loop (HITL) | Require approval for sensitive operations |
-| Highlights | Reduce unnecessary LLM input |
-| Source citations | Provide verifiable source links |
-
-## 4. System Architecture
+| Route | Request type | Behavior |
+| --- | --- | --- |
+| Support | General travel advice | The response agent answers using the question and conversation context. |
+| Booking | Questions about how to change or cancel a reservation | The response agent explains the procedure without quoting current fees. |
+| Research | Current policies, schedules, prices, or disruptions | The research agent searches the web and passes numbered sources to the response agent. |
+| Approval | Requests to perform an action | The graph pauses and returns an approval ID to the browser. |
 
 ```mermaid
 flowchart TD
-    U[Customer Chat Interface] --> F[FastAPI Backend]
-    F --> G[NeMo Input Guardrails]
-    G -->|Unsafe| X[Blocked Response]
-    G -->|Safe| M[Retrieve Conversation Memory]
-    M <--> P[(Pinecone)]
-    M --> S[LangGraph Supervisor Agent]
-    S --> A[Support Agent]
-    S --> B[Booking Agent]
-    S --> R[Research Agent]
-    S --> H[Approval Node]
-    R --> W[Ateve Web Search]
-    W --> E[Highlights and Sources]
-    E --> L[Response Agent - OpenAI LLM]
-    A --> L
-    B --> L
-    H --> D{Human Approval}
-    D -->|Approve| C[Approval Confirmation]
-    D -->|Reject| J[Request Declined]
-    L --> O[NeMo Output Guardrails]
-    O -->|Safe| V[Save Conversation]
-    O -->|Unsafe| X
-    C --> V
-    J --> V
-    V --> P
-    V --> Z[Final Response]
-    Z --> U
-    X --> U
+    Chat[Chat request] --> Input{Input check}
+    Input -->|Blocked| Block[Policy message]
+    Input -->|Passed| Recall[Retrieve session context]
+    Recall --> Supervisor{Supervisor}
+    Supervisor -->|Support| General[General guidance]
+    Supervisor -->|Booking| Steps[Booking procedures]
+    Supervisor -->|Research| Search[Web search]
+    General --> Answer[Generate answer]
+    Steps --> Answer
+    Search -->|Results| Answer
+    Search -->|No results| Warning[Verification notice]
+    Answer --> Check{Output check}
+    Warning --> Check
+    Check -->|Blocked| Block
+    Check -->|Passed| Save[Save exchange in Pinecone]
+    Supervisor -->|Approval| Pause[Wait for a decision]
+    Pause -->|Approve or decline| Confirmation[Fixed confirmation]
+    Confirmation --> Save
 ```
 
-The supervisor determines which agent should handle each request. General questions go to the Support Agent, booking guidance to the Booking Agent, current information to the Research Agent, and sensitive actions to the Approval Node. Generated responses undergo output safety checks; predefined approval confirmations follow a separate path.
+## Research and citations
 
-## 5. Why Ateve Web Search?
-https://ateve.ai/
+The research agent generates one query from the question and session context. Its prompt asks the model to omit passport details and booking references. The [Ateve client](../app/services/ateve.py) requests up to five results, with highlights and up to 5,000 characters of text per result.
 
-## What is Ateve?
-Ateve is a search platform built for AI agents. It gives an agent a way
-to find relevant information from the live web and bring that
-information into its response.
+Each numbered source includes a title, URL, publication date when available, and an excerpt. The default answer uses highlights with a snippet as a fallback. If the search fails or returns no results, the app tells the user it could not verify the information.
 
-An LLM is the agent's reasoning engine, but its built-in knowledge may
-be outdated. Ateve helps the agent look up current external information
-when needed.
+When `compare` is enabled and results are available, the response agent makes a second model call using the longer text from the same results. The browser displays the input token counts for both calls. If a source lacks text or highlights, both calls may use the same snippet.
 
-In simple terms: Ateve gives AI agents a window into what's
-happening on the web right now.
+## Approval and session state
 
-Travel information changes frequently. Ateve provides web search and extracted evidence for AI applications, allowing the Research Agent to retrieve current information and pass relevant Highlights and source URLs to the LLM.
+During a pending approval, the server returns `409` for new questions in that session. A decision sent to `POST /api/approve` must include the matching `approval_id` and the original session cookie. LangGraph resumes with the decision and returns a fixed message.
 
-| Traditional link-based search workflow | Ateve Web Search workflow |
-|---|---|
-| Links and short snippets | Structured evidence and Highlights |
-| May require additional scraping | Extracted content available for processing |
-| Full pages may consume more tokens | Focused passages can reduce input tokens |
-| Additional source processing may be needed | Source metadata supports citations |
+NeMo checks generated answers before display. If the primary answer fails the check, the app blocks the response. If only the comparison fails, the app omits it. Fixed approval messages bypass the generated-answer check.
 
-**Key advantages:** freshness, relevance, focused evidence, potential token savings and verifiable sources. The application optionally compares actual LLM input token usage for full text versus Highlights.
-
+The server stores sessions, pending decisions, and graph checkpoints in process memory. A restart ends active sessions. Conversation text and embeddings already saved to Pinecone persist independently. If a write fails, the app still returns the answer with `memory_status` set to `unavailable`.

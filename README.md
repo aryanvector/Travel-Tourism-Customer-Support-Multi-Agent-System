@@ -161,7 +161,7 @@ A `401` response means the session is missing or expired. Reopen the chat page t
 | [Workflow](app/graph.py) and [agents](app/agents.py) | Routing, answer generation, and approval handling |
 | [Search](app/services/ateve.py), [memory](app/services/memory.py), and [safety](app/services/safety.py) | External services and guardrail checks |
 | [Chat interface](app/templates/index.html) and [browser logic](app/static/app.js) | Chat form, source display, and approval controls |
-| [Architecture diagram](docs/Ateve%20Multi-Agent%20Travel%20Support%20Architecture.png) and [implementation order](docs/Travel-Support-AI-Implementation-Order.md) | Component relationships and build sequence |
+| [Architecture diagram](docs/Ateve%20Multi-Agent%20Travel%20Support%20Architecture.png) and [component reference](docs/components.md) | System architecture and links to the source files |
 | [AWS deployment diagram](docs/Travel%20Support%20Agent%20AWS%20CI_CD%20Architecture.png) | Proposed AWS deployment using GitHub Actions, Docker, ECR, and EC2 |
 
 ## License
