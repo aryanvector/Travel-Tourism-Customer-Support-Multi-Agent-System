@@ -1,262 +1,169 @@
-# 🌍 Travel Support Agent — End-to-End Multi-Agent AI System
+# Travel Support Agent
 
-> Build an intelligent travel and tourism customer support application with LangGraph, **Ateve Web Search**, NVIDIA NeMo Guardrails, Pinecone Memory and Human-in-the-Loop (HITL).
+A travel support chatbot built with FastAPI and LangGraph. It answers general travel questions, explains booking procedures, and searches the web for current policies. The chat interface shows which route handled each request and links to sources for research answers.
 
-![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white) ![FastAPI](https://img.shields.io/badge/FastAPI-Backend-009688?logo=fastapi) ![LangGraph](https://img.shields.io/badge/LangGraph-Multi--Agent-176B52) ![Ateve](https://img.shields.io/badge/Ateve-Web%20Search-2563EB) ![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)
+> **Booking changes are simulated.** You can approve or decline a request in the chat. The app has no connection to airline, hotel, or payment systems.
 
-## 🔎 Ateve — Web Search & Evidence Retrieval
+[Quick start](#quick-start) · [How it works](#how-it-works) · [API reference](#api-reference) · [Project documentation](docs/Travel-Support-AI-Documentation.md)
 
-**Explore Ateve and its web search services: [https://ateve.ai/](https://ateve.ai/).**
+## Example requests
 
-Ateve is the web search and evidence retrieval integration behind the Research Agent. It enables the application to look beyond the LLM's built-in knowledge and retrieve current travel information from the web.
+| Ask the assistant | Route | What to expect |
+| --- | --- | --- |
+| What should I pack for a long-haul flight? | Support | General travel advice |
+| How do I change a hotel reservation? | Booking | Step-by-step guidance |
+| What is the current Emirates baggage allowance for economy class? | Research | An answer with numbered sources or a notice if the policy could not be verified |
+| Cancel my hotel reservation. | Approval | A prompt to approve or decline the simulated cancellation |
 
-[![Try Ateve](https://img.shields.io/badge/Try%20Ateve-ateve.ai-2563EB?style=for-the-badge)](https://ateve.ai/)
+## Quick start
 
-### Why Ateve?
+Use Python 3.12 and run the commands from the repository root. You need OpenAI for chat, embeddings, and safety checks, Pinecone for conversation memory, and Ateve for web research.
 
-- **Web search for AI agents:** Retrieve external information about visa rules, airline policies, travel disruptions and other changing facts.
-- **Highlights:** Supply focused excerpts to the LLM rather than unnecessarily long documents.
-- **Structured evidence:** Use extracted text, titles, URLs and publication dates when available.
-- **Source-grounded answers:** Enable numbered citations and source links for users to verify information.
-- **Token efficiency:** Compare actual reported LLM token usage for Highlights and full-text evidence within the application.
+### 1. Install dependencies
 
-The integration is implemented in [`app/services/ateve.py`](app/services/ateve.py).
+**Windows PowerShell**
 
-## 📖 Project overview
-
-Travel Support Agent is a hands-on multi-agent application that routes customer requests to specialized workflows for general travel assistance, booking guidance, current information research and sensitive-action approval. It combines a browser-based chat interface with a FastAPI backend, LangGraph orchestration, OpenAI models, Pinecone semantic memory and NeMo input/output safety checks.
-
-## ✨ Key features
-
-| Feature | Description |
-|---|---|
-| Multi-agent orchestration | Supervisor routes requests to specialized LangGraph nodes. |
-| **Ateve Web Search** | Retrieves current external evidence for research queries. |
-| Highlights comparison | Optionally generates answers using compact and full-text evidence and reports token usage. |
-| Pinecone memory | Retrieves relevant prior conversation turns within the current session. |
-| NeMo Guardrails | Checks user inputs and generated responses against configured safety policies. |
-| Human-in-the-Loop | Pauses sensitive requests for explicit approval or rejection. |
-| Web interface | Chat UI built with Jinja2, JavaScript and CSS. |
-| FastAPI | Provides chat and approval endpoints. |
-
-## 🏗️ System architecture
-
-![Multi-agent architecture](docs/Ateve%20Multi-Agent%20Travel%20Support%20Architecture.png)
-
-```mermaid
-flowchart TD
-    U[User / Chat UI] --> F[FastAPI]
-    F --> G[NeMo Input Guardrails]
-    G -->|Blocked| X[Blocked response]
-    G -->|Passed| M[Recall Pinecone memory]
-    M --> S[LangGraph Supervisor]
-    S --> A[Support Agent]
-    S --> B[Booking Agent]
-    S --> R[Research Agent]
-    S --> H[Approval Node]
-    R --> W[Ateve Web Search]
-    W --> E[Highlights and source evidence]
-    E --> L[Response Agent]
-    A --> L
-    B --> L
-    L --> O[NeMo Output Guardrails]
-    O -->|Blocked| X
-    O -->|Passed| V[Save conversation to Pinecone]
-    H --> D{Human decision}
-    D -->|Approve or reject| C[Fixed confirmation]
-    C --> V
-    V --> Z[Final response]
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
 ```
 
-### Agent responsibilities
-
-| Agent / node | Responsibility |
-|---|---|
-| Supervisor | Classifies intent and selects the appropriate route. |
-| Support | Provides general, timeless travel guidance. |
-| Booking | Explains booking and cancellation procedures without executing transactions. |
-| Research | Generates a search query, calls Ateve and prepares evidence. |
-| Response | Synthesizes answers using OpenAI and available context. |
-| Approval | Uses LangGraph interrupts to request a human decision. |
-
-## 🔎 How Ateve works in this project
-
-1. The supervisor identifies a request requiring current external information.
-2. The Research Agent generates a search query, aiming for primary sources and excluding personal booking references and passport details.
-3. The Ateve client sends an authenticated `POST /v1/search` request with up to five results, Highlights enabled and a text limit of 5,000 characters.
-4. Returned evidence is formatted with numbered references, URLs, publication dates and excerpts where available.
-5. The Response Agent uses the evidence to generate an answer. If search yields no results, it returns a verification warning rather than inventing current facts.
-6. When comparison mode is enabled, the application generates a second answer from full-text evidence and reports both sets of usage metadata. Actual token savings vary by query.
-
-Get started with Ateve: **https://ateve.ai/**
-
-## 🧰 Technology stack
-
-| Layer | Technology |
-|---|---|
-| Language | Python 3.12 |
-| Agent orchestration | LangGraph |
-| LLM | OpenAI via LangChain (`gpt-4o-mini` by default) |
-| Search | **Ateve Web Search API** |
-| Safety | NVIDIA NeMo Guardrails |
-| Vector memory | Pinecone |
-| Embeddings | OpenAI `text-embedding-3-small` |
-| Backend | FastAPI, Uvicorn |
-| Frontend | Jinja2, HTML, CSS, JavaScript |
-| Deployment architecture (design) | Docker, GitHub Actions, Amazon ECR, Amazon EC2 |
-
-## 📁 Project structure
-
-```text
-Travel-Tourism-Customer-Support-Multi-Agent-System/
-├── app/
-│   ├── agents.py           # Specialized agents and approval node
-│   ├── config.py           # Environment and LLM configuration
-│   ├── graph.py            # LangGraph workflow and result handling
-│   ├── main.py             # FastAPI application and endpoints
-│   ├── services/
-│   │   ├── ateve.py        # Ateve search and evidence formatting
-│   │   ├── memory.py       # Pinecone semantic memory
-│   │   └── safety.py       # NeMo Guardrails integration
-│   ├── static/             # JavaScript and CSS
-│   └── templates/          # Chat interface
-├── docs/                   # Architecture diagrams and documentation
-├── guardrails/
-│   ├── config.yml          # Guardrail model and flows
-│   └── prompts.yml         # Safety prompts
-├── .gitignore
-├── requirements.txt
-├── LICENSE
-└── README.md
-```
-
-## 🚀 Getting started
-
-### 1. Prerequisites
-
-- Python 3.12 and pip (or Conda)
-- OpenAI API key
-- **Ateve API key** — visit [ateve.ai](https://ateve.ai/)
-- Pinecone API key and access to a supported serverless region
-
-### 2. Install dependencies
-
-Download or clone this repository, then open a terminal in its root directory.
+**macOS or Linux**
 
 ```bash
-conda create -n project python=3.12 -y
-conda activate project
-pip install -r requirements.txt
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
 ```
 
-Alternatively, create a virtual environment with `python -m venv .venv`, activate it for your operating system and install the same requirements.
+<details>
+<summary>Use Conda instead</summary>
 
-On Windows, run `.\.venv\Scripts\Activate.ps1` in PowerShell to activate the environment.
+```bash
+conda create -n travel-support python=3.12 -y
+conda activate travel-support
+python -m pip install -r requirements.txt
+```
 
-### 3. Configure environment variables
+</details>
 
-Create a `.env` file in the project root using your own credentials:
+### 2. Configure credentials
+
+Create a `.env` file next to [requirements.txt](requirements.txt) and replace the placeholders with your API keys. Keep this file out of version control. Provider usage may incur charges.
 
 ```dotenv
 OPENAI_API_KEY=your_openai_api_key
-ATEVE_API_KEY=your_ateve_api_key
 PINECONE_API_KEY=your_pinecone_api_key
-
-OPENAI_MODEL=gpt-4o-mini
-ATEVE_BASE_URL=https://api.ateve.ai
-PINECONE_INDEX_NAME=travel-support-memory
-PINECONE_CLOUD=aws
-PINECONE_REGION=us-east-1
+ATEVE_API_KEY=your_ateve_api_key
 ```
 
-The Pinecone index is initialized on startup if it does not exist. An existing index must be dense, 1,536-dimensional and use cosine similarity. The NeMo model is configured separately in `guardrails/config.yml`.
+The app checks the Pinecone index at startup and creates it if missing. For a new index, the key needs creation permissions in the selected region. If you reuse an index, it must be dense with 1,536 dimensions and cosine similarity.
 
-> Never commit or distribute your `.env` file or API credentials. API usage may incur provider charges.
+<details>
+<summary>Optional environment variables and defaults</summary>
 
-### 4. Run the application
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `OPENAI_MODEL` | `gpt-4o-mini` | Chat model for routing, query generation, and answers |
+| `ATEVE_BASE_URL` | `https://api.ateve.ai` | Base URL for web search |
+| `PINECONE_INDEX_NAME` | `travel-support-memory` | Index for conversation memory |
+| `PINECONE_CLOUD` | `aws` | Cloud provider for a new index |
+| `PINECONE_REGION` | `us-east-1` | Region for a new index |
+
+NeMo Guardrails uses its own model settings in [guardrails/config.yml](guardrails/config.yml). The [memory service](app/services/memory.py) uses OpenAI's `text-embedding-3-small` model.
+
+</details>
+
+### 3. Start the server
 
 ```bash
-uvicorn app.main:app --reload
+python -m uvicorn app.main:app --reload
 ```
 
-Open [http://127.0.0.1:8000](http://127.0.0.1:8000) in your browser. Interactive API documentation is available at [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs).
+Open the [chat interface](http://127.0.0.1:8000/) to start a session. Ask a packing question first, then ask about an airline policy to check the search results and citations.
 
-## 💬 Example use cases
+## How it works
 
-| Example prompt | Expected workflow |
-|---|---|
-| What should I pack for a long-haul flight? | Support |
-| How do I change a hotel reservation? | Booking guidance |
-| What are the current visa requirements for an Indian citizen visiting Japan? | Research with Ateve |
-| What is the latest baggage policy for Emirates? | Research with Ateve |
-| Cancel my flight reservation. | Human approval (simulation only) |
+FastAPI checks each question with NeMo Guardrails and retrieves up to four relevant exchanges from the current session in Pinecone. The LangGraph supervisor uses that context to choose one route.
 
-Try the Highlights comparison option with a research question to inspect the reported token usage.
+```mermaid
+flowchart TD
+    Chat[Chat interface] --> API[FastAPI]
+    API --> Input{Input check}
+    Input -->|Blocked| Block[Policy message]
+    Input -->|Passed| Memory[Recall session history]
+    Memory --> Supervisor{LangGraph supervisor}
+    Supervisor --> Support[General support]
+    Supervisor --> Booking[Booking guidance]
+    Supervisor --> Research[Web research]
+    Supervisor --> Approval[Pause for human approval]
+    Support --> Response[Generate answer]
+    Booking --> Response
+    Research --> Search[Search and format sources]
+    Search --> Response
+    Response --> Output{Output check}
+    Output -->|Blocked| Block
+    Output -->|Passed| Save[Save exchange in Pinecone]
+    Approval --> Decision[Approve or decline]
+    Decision --> Confirm[Simulated result] --> Save
+```
 
-## 🔌 API reference
+**Research.** The research agent generates a query and requests up to five results from Ateve. The response agent uses highlights or snippets to cite sources. If the search returns no results, the app directs the user to the official provider. Check time-sensitive details with the airline, airport, or government agency before traveling.
 
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | `/` | Opens the chat interface and establishes a session cookie. |
-| POST | `/api/chat` | Processes a question and optionally compares evidence modes. |
-| POST | `/api/approve` | Resumes a pending approval workflow. |
-| GET | `/docs` | FastAPI interactive API documentation. |
+**Answer comparison.** Enable **Compare full text vs Highlights** to generate a second answer using longer excerpts from the same results. The interface shows the input token count for each answer. This adds a model call, and the comparison depends on how much text each source returns.
 
-Chat request example (requires a session cookie from `GET /`):
+**Approval.** LangGraph pauses the session for a decision. The user must approve or decline before sending another question. The app checks generated answers with NeMo Guardrails and uses fixed messages for approval decisions.
+
+## API reference
+
+Open the [interactive API docs](http://127.0.0.1:8000/docs) after starting the server. Visit `GET /` first and keep the `travel_session` cookie for both POST requests.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/` | Open the chat interface and establish a session |
+| `POST` | `/api/chat` | Submit a question of up to 4,000 characters. Set `compare` to `true` to compare research answers. |
+| `POST` | `/api/approve` | Resume a pending request with the decision and matching approval ID |
+
+### Ask a question
 
 ```json
-{"question": "What is the latest Emirates baggage policy?", "compare": true}
+{
+  "question": "What is the current Emirates baggage policy?",
+  "compare": true
+}
 ```
 
-Approval request example (use the actual ID returned by the chat endpoint and the same session):
+### Resolve a pending request
+
+If a chat response includes an `approval_id`, send that value to `/api/approve` in the same session. Set `approved` to `false` to decline.
 
 ```json
-{"approved": true, "approval_id": "returned_approval_id"}
+{
+  "approval_id": "replace_with_the_returned_id",
+  "approved": true
+}
 ```
 
-## 🧠 Memory, safety and human oversight
+A `401` response means the session is missing or expired. Reopen the chat page to start a session. A `409` response means a decision is pending or the submitted ID does not match the pending request.
 
-Pinecone stores conversation text and embeddings in session-specific namespaces and retrieves up to four relevant matches for each request. NeMo Guardrails checks inputs and generated outputs, including the optional comparison answer. Fixed approval confirmations follow a separate path.
+## Session data and deployment
 
-Sensitive actions such as refunds, cancellations, payments and booking modifications trigger a LangGraph interrupt. Approval resumes the workflow but **does not execute a real external transaction**. No airline, hotel or payment booking API is connected.
+- **Storage.** Pinecone stores conversation text and embeddings in a namespace for each session. Avoid entering personal travel documents, payment details, or real booking references.
+- **Restarts.** The server keeps active sessions, pending approvals, and graph checkpoints in memory. Restarting it ends those sessions. Previously saved exchanges remain in Pinecone.
+- **Public deployment.** The app is designed for local demonstration. A public service needs authentication, durable session storage, data retention controls, rate limits, and monitoring.
 
-## ☁️ AWS CI/CD deployment architecture
+## Code and documentation
 
-![AWS deployment architecture](docs/Travel%20Support%20Agent%20AWS%20CI_CD%20Architecture.png)
+| Resource | Contents |
+| --- | --- |
+| [FastAPI application](app/main.py) | Session cookies, request validation, and HTTP endpoints |
+| [Workflow](app/graph.py) and [agents](app/agents.py) | Routing, answer generation, and approval handling |
+| [Search](app/services/ateve.py), [memory](app/services/memory.py), and [safety](app/services/safety.py) | External services and guardrail checks |
+| [Chat interface](app/templates/index.html) and [browser logic](app/static/app.js) | Chat form, source display, and approval controls |
+| [Architecture diagram](docs/Ateve%20Multi-Agent%20Travel%20Support%20Architecture.png) and [implementation order](docs/Travel-Support-AI-Implementation-Order.md) | Component relationships and build sequence |
+| [AWS deployment diagram](docs/Travel%20Support%20Agent%20AWS%20CI_CD%20Architecture.png) | Proposed AWS deployment using GitHub Actions, Docker, ECR, and EC2 |
 
-The documented deployment design uses the following pipeline:
+## License
 
-```text
-Developer → GitHub → GitHub Actions → Docker image → Amazon ECR → Amazon EC2
-```
-
-The supplied source archive contains the architecture diagram, but not a Dockerfile or GitHub Actions workflow. Implement those deployment files, configure AWS IAM permissions and secret management, and validate the deployment before using this architecture in a live environment.
-
-## ⚠️ Current limitations and production considerations
-
-- This is an educational implementation; production readiness has not been established.
-- Session tracking, pending approvals and LangGraph checkpoints are in process memory. Restarting the server loses this state; durable storage and authentication are needed for multi-user production deployments.
-- Conversation text is stored in Pinecone. Avoid sensitive personal data and implement retention, deletion and privacy controls before public use.
-- Search evidence may be incomplete or outdated; verify consequential travel information with official providers.
-- Guardrails reduce risk but do not guarantee safety or factual accuracy.
-- Add automated tests, monitoring, rate limiting, HTTPS and secure credential management before deploying publicly.
-
-## 📚 Documentation
-
-- [Project documentation](docs/Travel-Support-AI-Documentation.md)
-- [Implementation order](docs/Travel-Support-AI-Implementation-Order.md)
-- [Ateve](https://ateve.ai/)
-
-## 🎥 Tutorial
-
-**Build an End-to-End Multi-Agent System with NeMo Guardrails, Pinecone Memory, HITL & Ateve**
-
-If this project helps you learn Agentic AI, consider starring the repository and sharing it with other developers.
-
-## 📄 License
-
-Distributed under the [Apache License 2.0](LICENSE).
-
----
-
-**Explore [Ateve](https://ateve.ai/) for web search, Highlights, and evidence retrieval in AI applications.**
+[Apache License 2.0](LICENSE)
